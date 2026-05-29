@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="sv">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>FlyFlag</title>
+    <link
+      rel="stylesheet"
+      href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    />
+    <link rel="stylesheet" href="styles.css?v=4" />
+  </head>
+  <body>
+    <svg class="icon-sprite" aria-hidden="true" focusable="false">
+      <symbol id="icon-plane" viewBox="0 0 24 24">
+        <path d="M3 11.5 21 4l-5.5 16-4-6-5 4 2.5-5.5L3 11.5Z" />
+      </symbol>
+      <symbol id="icon-pen" viewBox="0 0 24 24">
+        <path d="m4 20 4.2-1 10.6-10.6-3.2-3.2L5 15.8 4 20Z" />
+        <path d="m14.6 6.2 3.2 3.2" />
+      </symbol>
+      <symbol id="icon-eraser" viewBox="0 0 24 24">
+        <path d="m4 15 8.5-8.5a2.2 2.2 0 0 1 3.1 0l4 4a2.2 2.2 0 0 1 0 3.1L13.2 20H8.8L4 15Z" />
+        <path d="m9 10 6 6" />
+      </symbol>
+      <symbol id="icon-move" viewBox="0 0 24 24">
+        <path d="M12 3v18M3 12h18" />
+        <path d="m12 3-3 3m3-3 3 3m0 12-3 3-3-3m12-6-3-3m3 3-3 3M6 9l-3 3 3 3" />
+      </symbol>
+      <symbol id="icon-ruler" viewBox="0 0 24 24">
+        <path d="M4 17 17 4l3 3L7 20l-3-3Z" />
+        <path d="m8 16-2-2m5-1-2-2m5-1-2-2m5-1-2-2" />
+      </symbol>
+      <symbol id="icon-circle" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="7" />
+      </symbol>
+      <symbol id="icon-rectangle" viewBox="0 0 24 24">
+        <rect x="5" y="7" width="14" height="10" rx="1" />
+      </symbol>
+      <symbol id="icon-bucket" viewBox="0 0 24 24">
+        <path d="m6 12 6-6 6 6-6 6-6-6Z" />
+        <path d="m9 9-2-2m11 10c1.3 1.2 2 2.1 2 3a2 2 0 0 1-4 0c0-.9.7-1.8 2-3Z" />
+      </symbol>
+      <symbol id="icon-undo" viewBox="0 0 24 24">
+        <path d="M9 7H4v5" />
+        <path d="M4 7c2.5 5.2 7.8 8.1 14 5.8 1.2-.4 2-1.1 2-1.1" />
+      </symbol>
+      <symbol id="icon-trash" viewBox="0 0 24 24">
+        <path d="M5 7h14M9 7V5h6v2m-8 0 1 13h8l1-13" />
+        <path d="M10 11v5m4-5v5" />
+      </symbol>
+      <symbol id="icon-check-flag" viewBox="0 0 24 24">
+        <path d="M5 21V4m0 1h12l-2 4 2 4H5" />
+        <path d="m8 11 2 2 4-5" />
+      </symbol>
+      <symbol id="icon-next" viewBox="0 0 24 24">
+        <path d="M4 12h14" />
+        <path d="m13 6 6 6-6 6" />
+      </symbol>
+      <symbol id="icon-stop" viewBox="0 0 24 24">
+        <rect x="6" y="6" width="12" height="12" rx="2" />
+      </symbol>
+      <symbol id="icon-save" viewBox="0 0 24 24">
+        <path d="M5 4h12l2 2v14H5V4Z" />
+        <path d="M8 4v6h8V4M8 20v-6h8v6" />
+      </symbol>
+    </svg>
+    <main class="app-shell">
+      <section class="hero">
+        <div>
+          <p class="eyebrow">Flyg, landa, rita</p>
+          <h1>FlyFlag</h1>
+          <p>
+            Flyg till ett land på världskartan. När planet landar ska du rita
+            landets flagga på canvasen och försöka pricka färgerna och formerna.
+          </p>
+        </div>
+        <button id="startRoundButton" class="primary-button icon-button" type="button" aria-label="Starta spelet" title="Starta spelet">
+          <svg aria-hidden="true"><use href="#icon-plane"></use></svg>
+          <span class="visually-hidden">Starta spelet</span>
+        </button>
+      </section>
+
+      <section class="game-grid" aria-label="Spelyta">
+        <article class="card map-card">
+          <div class="card-header">
+            <div>
+              <h2>Världskarta</h2>
+              <p id="flightStatus">Tryck på start för att lyfta.</p>
+            </div>
+            <div class="score-pill">
+              <span>Poäng</span>
+              <strong id="totalScore">0</strong>
+            </div>
+          </div>
+          <div id="map" role="img" aria-label="Världskarta med flygplan"></div>
+        </article>
+
+        <article class="card draw-card">
+          <div class="card-header">
+            <div>
+              <h2 id="challengeTitle">Redo för avgång</h2>
+              <p id="challengeHint">
+                Planet väljer ett land åt dig när rundan börjar.
+              </p>
+            </div>
+          </div>
+
+          <canvas
+            id="flagCanvas"
+            width="420"
+            height="280"
+            aria-label="Rityta för flaggan"
+          ></canvas>
+
+          <div class="toolbar" aria-label="Ritverktyg">
+            <div class="tool-switcher" aria-label="Välj ritverktyg">
+              <button id="penTool" class="tool-button is-active icon-button" type="button" aria-label="Penna" title="Penna">
+                <svg aria-hidden="true"><use href="#icon-pen"></use></svg>
+                <span class="visually-hidden">Penna</span>
+              </button>
+              <button id="eraserTool" class="tool-button icon-button" type="button" aria-label="Sudd" title="Sudd">
+                <svg aria-hidden="true"><use href="#icon-eraser"></use></svg>
+                <span class="visually-hidden">Sudd</span>
+              </button>
+              <button id="moveTool" class="tool-button icon-button" type="button" aria-label="Flytta" title="Flytta">
+                <svg aria-hidden="true"><use href="#icon-move"></use></svg>
+                <span class="visually-hidden">Flytta</span>
+              </button>
+              <button id="rulerTool" class="tool-button icon-button" type="button" aria-label="Linjal" title="Linjal">
+                <svg aria-hidden="true"><use href="#icon-ruler"></use></svg>
+                <span class="visually-hidden">Linjal</span>
+              </button>
+              <button id="circleTool" class="tool-button icon-button" type="button" aria-label="Cirkel" title="Cirkel">
+                <svg aria-hidden="true"><use href="#icon-circle"></use></svg>
+                <span class="visually-hidden">Cirkel</span>
+              </button>
+              <button id="rectangleTool" class="tool-button icon-button" type="button" aria-label="Rektangel" title="Rektangel">
+                <svg aria-hidden="true"><use href="#icon-rectangle"></use></svg>
+                <span class="visually-hidden">Rektangel</span>
+              </button>
+              <button id="bucketTool" class="tool-button icon-button" type="button" aria-label="Fyll" title="Fyll">
+                <svg aria-hidden="true"><use href="#icon-bucket"></use></svg>
+                <span class="visually-hidden">Fyll</span>
+              </button>
+            </div>
+            <div id="palette" class="palette" aria-label="Färgpalett"></div>
+            <label class="brush-control">
+              Pensel / linjebredd
+              <input id="brushSize" type="range" min="4" max="34" value="16" />
+            </label>
+          </div>
+
+          <div class="actions">
+            <button id="undoButton" class="icon-button" type="button" aria-label="Ångra" title="Ångra" disabled>
+              <svg aria-hidden="true"><use href="#icon-undo"></use></svg>
+              <span class="visually-hidden">Ångra</span>
+            </button>
+            <button id="clearButton" class="icon-button" type="button" aria-label="Rensa" title="Rensa">
+              <svg aria-hidden="true"><use href="#icon-trash"></use></svg>
+              <span class="visually-hidden">Rensa</span>
+            </button>
+            <button id="submitButton" class="primary-button icon-button" type="button" aria-label="Kontrollera flaggan" title="Kontrollera flaggan" disabled>
+              <svg aria-hidden="true"><use href="#icon-check-flag"></use></svg>
+              <span class="visually-hidden">Kontrollera flaggan</span>
+            </button>
+            <button id="nextRoundButton" class="icon-button" type="button" aria-label="Nästa flygning" title="Nästa flygning" disabled>
+              <svg aria-hidden="true"><use href="#icon-next"></use></svg>
+              <span class="visually-hidden">Nästa flygning</span>
+            </button>
+            <button id="endGameButton" class="icon-button" type="button" aria-label="Avsluta spel" title="Avsluta spel" disabled>
+              <svg aria-hidden="true"><use href="#icon-stop"></use></svg>
+              <span class="visually-hidden">Avsluta spel</span>
+            </button>
+          </div>
+
+          <div id="resultPanel" class="result-panel" aria-live="polite">
+            Rita flaggan när planet har landat.
+          </div>
+        </article>
+      </section>
+
+      <section class="card leaderboard-card" aria-label="Leaderboard">
+        <div class="card-header">
+          <div>
+            <h2>Leaderboard</h2>
+            <p>Här sparas de bästa resultaten på den här datorn.</p>
+          </div>
+        </div>
+
+        <form id="scoreForm" class="score-form" hidden>
+          <label>
+            Namn
+            <input
+              id="playerNameInput"
+              type="text"
+              maxlength="24"
+              placeholder="Skriv ditt namn"
+              autocomplete="name"
+              required
+            />
+          </label>
+          <span id="finalScoreText">Din poäng: 0</span>
+          <button id="saveScoreButton" class="primary-button icon-button" type="submit" aria-label="Spara poäng" title="Spara poäng">
+            <svg aria-hidden="true"><use href="#icon-save"></use></svg>
+            <span class="visually-hidden">Spara poäng</span>
+          </button>
+        </form>
+
+        <ol id="leaderboardList" class="leaderboard-list"></ol>
+      </section>
+
+      <canvas id="referenceCanvas" width="210" height="140" hidden></canvas>
+    </main>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="app.js?v=10"></script>
+  </body>
+</html>

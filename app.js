@@ -18,7 +18,12 @@ const circleToolButton = document.querySelector("#circleTool");
 const rectangleToolButton = document.querySelector("#rectangleTool");
 const bucketToolButton = document.querySelector("#bucketTool");
 const brushSizeInput = document.querySelector("#brushSize");
-const palette = document.querySelector("#palette");
+const colorWheel = document.querySelector("#colorWheel");
+const colorWheelHandle = document.querySelector("#colorWheelHandle");
+const colorLightnessInput = document.querySelector("#colorLightness");
+const colorSwatch = document.querySelector("#colorSwatch");
+const colorValue = document.querySelector("#colorValue");
+const colorWheelContext = colorWheel.getContext("2d");
 const flightStatus = document.querySelector("#flightStatus");
 const challengeTitle = document.querySelector("#challengeTitle");
 const challengeHint = document.querySelector("#challengeHint");
@@ -29,20 +34,10 @@ const playerNameInput = document.querySelector("#playerNameInput");
 const finalScoreText = document.querySelector("#finalScoreText");
 const leaderboardList = document.querySelector("#leaderboardList");
 
-const colors = [
-  "#ffffff",
-  "#111111",
-  "#0057b7",
-  "#ffd700",
-  "#ef3340",
-  "#006a4e",
-  "#00205b",
-  "#f77f00",
-  "#009b3a",
-  "#ffcd00",
-  "#c8102e",
-  "#75aadb",
-];
+let activeColor = "#0057b7";
+let pickerHue = 210;
+let pickerSaturation = 100;
+let pickerLightness = 36;
 
 const leaderboardStorageKey = "flyflagLeaderboard";
 
@@ -269,7 +264,6 @@ const worldShapes = [
   },
 ];
 
-let activeColor = colors[4];
 let activeTool = "pen";
 let isDrawing = false;
 let activeCountry = null;
@@ -305,7 +299,7 @@ const recentlyVisitedKeys = [];
 const recentlyVisitedSet = new Set();
 
 async function setupGame() {
-  createPalette();
+  createColorPicker();
   await loadCountries();
   void prefetchAllFlags();
   setupMap();
@@ -442,28 +436,165 @@ function toGameCountryFromApi(capitalEntry, positionEntry) {
   };
 }
 
-function createPalette() {
-  colors.forEach((color) => {
-    const button = document.createElement("button");
-    button.className = "color-button";
-    button.type = "button";
-    button.style.background = color;
-    button.setAttribute("aria-label", `Välj färgen ${color}`);
+function createColorPicker() {
+  drawColorWheel();
+  syncColorPickerUi();
 
-    if (color === activeColor) {
-      button.classList.add("is-active");
+  colorWheel.addEventListener("pointerdown", (event) => {
+    colorWheel.setPointerCapture(event.pointerId);
+    pickColorFromWheelPoint(event.clientX, event.clientY);
+  });
+
+  colorWheel.addEventListener("pointermove", (event) => {
+    if (!colorWheel.hasPointerCapture(event.pointerId)) {
+      return;
     }
 
-    button.addEventListener("click", () => {
-      activeColor = color;
-      document
-        .querySelectorAll(".color-button")
-        .forEach((paletteButton) => paletteButton.classList.remove("is-active"));
-      button.classList.add("is-active");
-    });
-
-    palette.append(button);
+    pickColorFromWheelPoint(event.clientX, event.clientY);
   });
+
+  colorWheel.addEventListener("pointerup", (event) => {
+    if (colorWheel.hasPointerCapture(event.pointerId)) {
+      colorWheel.releasePointerCapture(event.pointerId);
+    }
+  });
+
+  colorWheel.addEventListener("pointercancel", (event) => {
+    if (colorWheel.hasPointerCapture(event.pointerId)) {
+      colorWheel.releasePointerCapture(event.pointerId);
+    }
+  });
+
+  colorLightnessInput.addEventListener("input", () => {
+    pickerLightness = Number(colorLightnessInput.value);
+    drawColorWheel();
+    syncColorPickerUi();
+  });
+}
+
+function drawColorWheel() {
+  const size = colorWheel.width;
+  const center = size / 2;
+  const radius = size / 2 - 4;
+  const imageData = colorWheelContext.createImageData(size, size);
+  const pixels = imageData.data;
+
+  for (let y = 0; y < size; y += 1) {
+    for (let x = 0; x < size; x += 1) {
+      const dx = x - center + 0.5;
+      const dy = y - center + 0.5;
+      const distance = Math.sqrt(dx * dx + dy * dy);
+      const index = (y * size + x) * 4;
+
+      if (distance > radius) {
+        pixels[index + 3] = 0;
+        continue;
+      }
+
+      const hue = ((Math.atan2(dy, dx) * 180) / Math.PI + 360) % 360;
+      const saturation = (distance / radius) * 100;
+      const [red, green, blue] = hslToRgb(hue, saturation, pickerLightness);
+
+      pixels[index] = red;
+      pixels[index + 1] = green;
+      pixels[index + 2] = blue;
+      pixels[index + 3] = 255;
+    }
+  }
+
+  colorWheelContext.putImageData(imageData, 0, 0);
+  colorWheelContext.beginPath();
+  colorWheelContext.arc(center, center, radius, 0, Math.PI * 2);
+  colorWheelContext.strokeStyle = "rgba(16, 32, 51, 0.12)";
+  colorWheelContext.lineWidth = 1;
+  colorWheelContext.stroke();
+}
+
+function pickColorFromWheelPoint(clientX, clientY) {
+  const rect = colorWheel.getBoundingClientRect();
+  const scaleX = colorWheel.width / rect.width;
+  const scaleY = colorWheel.height / rect.height;
+  const x = (clientX - rect.left) * scaleX;
+  const y = (clientY - rect.top) * scaleY;
+  const center = colorWheel.width / 2;
+  const maxRadius = colorWheel.width / 2 - 4;
+  const dx = x - center;
+  const dy = y - center;
+  const distance = Math.min(Math.sqrt(dx * dx + dy * dy), maxRadius);
+  const angle = (Math.atan2(dy, dx) * 180) / Math.PI;
+
+  pickerHue = (angle + 360) % 360;
+  pickerSaturation = (distance / maxRadius) * 100;
+  syncColorPickerUi();
+}
+
+function syncColorPickerUi() {
+  activeColor = hslToHex(pickerHue, pickerSaturation, pickerLightness);
+  colorSwatch.style.background = activeColor;
+  colorValue.textContent = activeColor;
+  colorWheelHandle.style.background = activeColor;
+  colorLightnessInput.value = String(Math.round(pickerLightness));
+  updateWheelHandlePosition();
+}
+
+function updateWheelHandlePosition() {
+  const maxRadius = colorWheel.width / 2 - 4;
+  const distance = (pickerSaturation / 100) * maxRadius;
+  const angleRadians = (pickerHue * Math.PI) / 180;
+  const center = colorWheel.width / 2;
+  const x = center + Math.cos(angleRadians) * distance;
+  const y = center + Math.sin(angleRadians) * distance;
+
+  colorWheelHandle.style.left = `${(x / colorWheel.width) * 100}%`;
+  colorWheelHandle.style.top = `${(y / colorWheel.height) * 100}%`;
+}
+
+function hslToHex(hue, saturation, lightness) {
+  const [red, green, blue] = hslToRgb(hue, saturation, lightness);
+  return rgbToHex(red, green, blue);
+}
+
+function hslToRgb(hue, saturation, lightness) {
+  const normalizedSaturation = saturation / 100;
+  const normalizedLightness = lightness / 100;
+  const chroma = (1 - Math.abs(2 * normalizedLightness - 1)) * normalizedSaturation;
+  const intermediate = chroma * (1 - Math.abs(((hue / 60) % 2) - 1));
+  const match = normalizedLightness - chroma / 2;
+  let red = 0;
+  let green = 0;
+  let blue = 0;
+
+  if (hue < 60) {
+    red = chroma;
+    green = intermediate;
+  } else if (hue < 120) {
+    red = intermediate;
+    green = chroma;
+  } else if (hue < 180) {
+    green = chroma;
+    blue = intermediate;
+  } else if (hue < 240) {
+    green = intermediate;
+    blue = chroma;
+  } else if (hue < 300) {
+    red = intermediate;
+    blue = chroma;
+  } else {
+    red = chroma;
+    blue = intermediate;
+  }
+
+  return [
+    Math.round((red + match) * 255),
+    Math.round((green + match) * 255),
+    Math.round((blue + match) * 255),
+  ];
+}
+
+function rgbToHex(red, green, blue) {
+  return `#${[red, green, blue]
+    .map((value) => value.toString(16).padStart(2, "0"))
+    .join("")}`;
 }
 
 function selectTool(tool) {

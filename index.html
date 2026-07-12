@@ -8,7 +8,7 @@
       rel="stylesheet"
       href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
     />
-    <link rel="stylesheet" href="styles.css?v=4" />
+    <link rel="stylesheet" href="styles.css?v=5" />
   </head>
   <body>
     <svg class="icon-sprite" aria-hidden="true" focusable="false">
@@ -144,7 +144,36 @@
                 <span class="visually-hidden">Fyll</span>
               </button>
             </div>
-            <div id="palette" class="palette" aria-label="Färgpalett"></div>
+            <div id="colorPicker" class="color-picker" aria-label="Välj färg">
+              <div class="color-picker-main">
+                <div class="color-wheel-shell">
+                  <canvas
+                    id="colorWheel"
+                    width="168"
+                    height="168"
+                    role="presentation"
+                    aria-hidden="true"
+                  ></canvas>
+                  <button
+                    id="colorWheelHandle"
+                    class="color-wheel-handle"
+                    type="button"
+                    aria-label="Vald färg på färghjulet"
+                    tabindex="-1"
+                  ></button>
+                </div>
+                <div class="color-picker-side">
+                  <div id="colorSwatch" class="color-swatch" aria-hidden="true"></div>
+                  <label class="color-lightness-control">
+                    Ljushet
+                    <input id="colorLightness" type="range" min="0" max="100" value="36" />
+                  </label>
+                  <output id="colorValue" class="color-value" for="colorWheel colorLightness"
+                    >#0057b7</output
+                  >
+                </div>
+              </div>
+            </div>
             <label class="brush-control">
               Pensel / linjebredd
               <input id="brushSize" type="range" min="4" max="34" value="16" />
@@ -214,6 +243,6 @@
     </main>
 
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-    <script src="app.js?v=12"></script>
+    <script src="app.js?v=13"></script>
   </body>
 </html>

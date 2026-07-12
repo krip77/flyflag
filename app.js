@@ -300,6 +300,9 @@ const undoStack = [];
 const maxUndoSteps = 30;
 const flagBlobCache = new Map();
 const FLAG_PREFETCH_CONCURRENCY = 8;
+const RECENT_COUNTRY_COOLDOWN = 50;
+const recentlyVisitedKeys = [];
+const recentlyVisitedSet = new Set();
 
 async function setupGame() {
   createPalette();
@@ -389,6 +392,8 @@ async function loadCountries() {
     lng: previousCountry.lng,
     angle: 0,
   };
+  resetRecentlyVisitedCountries();
+  rememberVisitedCountry(previousCountry);
   flightStatus.textContent =
     "Kunde inte ladda alla länder just nu. Använder den inbyggda landlistan.";
 }
@@ -405,6 +410,8 @@ function setStartingCountry() {
     lng: previousCountry.lng,
     angle: 0,
   };
+  resetRecentlyVisitedCountries();
+  rememberVisitedCountry(previousCountry);
 }
 
 function toGameCountryFromApi(capitalEntry, positionEntry) {
@@ -496,8 +503,46 @@ function startRound() {
 }
 
 function pickNextCountry() {
-  const availableCountries = countries.filter((country) => country !== previousCountry);
+  let availableCountries = countries.filter(
+    (country) => !recentlyVisitedSet.has(getCountryKey(country)),
+  );
+
+  if (availableCountries.length === 0) {
+    availableCountries = countries.filter((country) => country !== previousCountry);
+  }
+
   return availableCountries[Math.floor(Math.random() * availableCountries.length)];
+}
+
+function rememberVisitedCountry(country) {
+  const key = getCountryKey(country);
+
+  if (!key) {
+    return;
+  }
+
+  if (recentlyVisitedSet.has(key)) {
+    const existingIndex = recentlyVisitedKeys.indexOf(key);
+
+    if (existingIndex !== -1) {
+      recentlyVisitedKeys.splice(existingIndex, 1);
+    }
+
+    recentlyVisitedSet.delete(key);
+  }
+
+  recentlyVisitedKeys.push(key);
+  recentlyVisitedSet.add(key);
+
+  while (recentlyVisitedKeys.length > RECENT_COUNTRY_COOLDOWN) {
+    const oldestKey = recentlyVisitedKeys.shift();
+    recentlyVisitedSet.delete(oldestKey);
+  }
+}
+
+function resetRecentlyVisitedCountries() {
+  recentlyVisitedKeys.length = 0;
+  recentlyVisitedSet.clear();
 }
 
 function resetGameSession() {
@@ -508,6 +553,8 @@ function resetGameSession() {
   flightRoute = null;
   scoreForm.hidden = true;
   playerNameInput.value = "";
+  resetRecentlyVisitedCountries();
+  rememberVisitedCountry(previousCountry);
   setIconButtonLabel(startRoundButton, "Starta spelet");
   resultPanel.textContent = "Nytt spel startat. Tryck på start för att lyfta.";
   clearFlagCanvas();
@@ -649,6 +696,7 @@ function animateFlight(fromCountry, toCountry) {
     plane.lng = end.lng;
     flightRoute.progress = 1;
     previousCountry = toCountry;
+    rememberVisitedCountry(toCountry);
     flightStatus.textContent = `Landat i ${toCountry.capital}, ${toCountry.name}!`;
     challengeTitle.textContent = `Rita flaggan för ${toCountry.name}`;
     challengeHint.textContent = toCountry.hint;

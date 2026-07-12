@@ -17,7 +17,7 @@ Gå sedan till `http://localhost:5173`.
 
 - Canvas-ritad världskarta med flygplansanimation.
 - OpenStreetMap-baserad världskarta med flygrutt och flygplansmarkör.
-- Länder och flaggreferenser laddas från REST Countries, med inbyggd fallback-lista om nätet saknas.
-- Ritcanvas med färgpalett, penna, sudd, flytta, ångra, linjal, cirkel, rektangel och fyllningsverktyg.
+- Länder laddas från Countries Now API, flaggor från flagcdn.com, med inbyggd fallback-lista om nätet saknas.
+- Ritcanvas med färghjul, penna, sudd, flytta, ångra, linjal, cirkel, rektangel och fyllningsverktyg.
 - Enkel poängsättning genom att jämföra spelarens bild med en referensflagga.
 - Avsluta-knapp och lokal leaderboard för bästa poäng.

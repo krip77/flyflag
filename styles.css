@@ -331,23 +331,80 @@ button:disabled {
   color: var(--accent-dark);
 }
 
-.palette {
+.color-picker {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(42px, 1fr));
-  gap: 0.45rem;
+  gap: 0.6rem;
 }
 
-.color-button {
+.color-picker-main {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.9rem;
+  align-items: center;
+}
+
+.color-wheel-shell {
+  position: relative;
+  width: min(168px, 42vw);
   aspect-ratio: 1;
-  min-height: 2.2rem;
+}
+
+#colorWheel {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  cursor: crosshair;
+  touch-action: none;
+  box-shadow:
+    inset 0 0 0 1px rgba(16, 32, 51, 0.08),
+    0 8px 20px rgba(16, 32, 51, 0.12);
+}
+
+.color-wheel-handle {
+  position: absolute;
+  width: 1.1rem;
+  height: 1.1rem;
   border: 3px solid #fff;
-  border-radius: 15px;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 1px rgba(16, 32, 51, 0.35),
+    0 4px 10px rgba(16, 32, 51, 0.2);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.color-picker-side {
+  display: grid;
+  gap: 0.75rem;
+  align-content: center;
+}
+
+.color-swatch {
+  width: 100%;
+  min-height: 3.2rem;
+  border: 3px solid #fff;
+  border-radius: 18px;
   box-shadow: inset 0 0 0 1px rgba(16, 32, 51, 0.15);
 }
 
-.color-button.is-active {
-  outline: 4px solid rgba(46, 124, 246, 0.25);
-  transform: scale(1.04);
+.color-lightness-control {
+  display: grid;
+  gap: 0.45rem;
+  color: var(--muted);
+  font-weight: 800;
+}
+
+.color-lightness-control input {
+  width: 100%;
+  accent-color: var(--accent);
+}
+
+.color-value {
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+  font-size: 0.95rem;
+  font-weight: 800;
+  color: var(--ink);
 }
 
 .brush-control {
@@ -510,8 +567,13 @@ button:disabled {
     min-height: 260px;
   }
 
-  .palette {
-    grid-template-columns: repeat(auto-fit, minmax(40px, 1fr));
+  .color-picker-main {
+    grid-template-columns: 1fr;
+    justify-items: center;
+  }
+
+  .color-picker-side {
+    width: min(100%, 220px);
   }
 
   .tool-switcher {

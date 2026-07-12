@@ -18,7 +18,12 @@ const circleToolButton = document.querySelector("#circleTool");
 const rectangleToolButton = document.querySelector("#rectangleTool");
 const bucketToolButton = document.querySelector("#bucketTool");
 const brushSizeInput = document.querySelector("#brushSize");
-const palette = document.querySelector("#palette");
+const colorWheel = document.querySelector("#colorWheel");
+const colorWheelHandle = document.querySelector("#colorWheelHandle");
+const colorLightnessInput = document.querySelector("#colorLightness");
+const colorSwatch = document.querySelector("#colorSwatch");
+const colorValue = document.querySelector("#colorValue");
+const colorWheelContext = colorWheel.getContext("2d");
 const flightStatus = document.querySelector("#flightStatus");
 const challengeTitle = document.querySelector("#challengeTitle");
 const challengeHint = document.querySelector("#challengeHint");
@@ -29,20 +34,10 @@ const playerNameInput = document.querySelector("#playerNameInput");
 const finalScoreText = document.querySelector("#finalScoreText");
 const leaderboardList = document.querySelector("#leaderboardList");
 
-const colors = [
-  "#ffffff",
-  "#111111",
-  "#0057b7",
-  "#ffd700",
-  "#ef3340",
-  "#006a4e",
-  "#00205b",
-  "#f77f00",
-  "#009b3a",
-  "#ffcd00",
-  "#c8102e",
-  "#75aadb",
-];
+let activeColor = "#0057b7";
+let pickerHue = 210;
+let pickerSaturation = 100;
+let pickerLightness = 36;
 
 const leaderboardStorageKey = "flyflagLeaderboard";
 
@@ -269,7 +264,6 @@ const worldShapes = [
   },
 ];
 
-let activeColor = colors[4];
 let activeTool = "pen";
 let isDrawing = false;
 let activeCountry = null;
@@ -300,9 +294,12 @@ const undoStack = [];
 const maxUndoSteps = 30;
 const flagBlobCache = new Map();
 const FLAG_PREFETCH_CONCURRENCY = 8;
+const RECENT_COUNTRY_COOLDOWN = 50;
+const recentlyVisitedKeys = [];
+const recentlyVisitedSet = new Set();
 
 async function setupGame() {
-  createPalette();
+  createColorPicker();
   await loadCountries();
   void prefetchAllFlags();
   setupMap();
@@ -339,37 +336,41 @@ async function setupGame() {
   window.addEventListener("mouseup", stopMouseDrawing);
 }
 
+const COUNTRIES_NOW_BASE_URL = "https://countriesnow.space/api/v0.1/countries";
+const swedishCountryNames = new Intl.DisplayNames(["sv"], { type: "region" });
+
 async function loadCountries() {
   flightStatus.textContent = "Laddar alla länder...";
 
   try {
-    const response = await fetch(
-      "https://restcountries.com/v3.1/all?fields=name,translations,capital,capitalInfo,latlng,flags,cca2",
-    );
+    const [capitalsResponse, positionsResponse] = await Promise.all([
+      fetch(`${COUNTRIES_NOW_BASE_URL}/capital`),
+      fetch(`${COUNTRIES_NOW_BASE_URL}/positions`),
+    ]);
 
-    if (!response.ok) {
+    if (!capitalsResponse.ok || !positionsResponse.ok) {
       throw new Error("Country API failed");
     }
 
-    const countryData = await response.json();
-    const loadedCountries = countryData
-      .map(toGameCountry)
+    const capitalsData = await capitalsResponse.json();
+    const positionsData = await positionsResponse.json();
+
+    if (capitalsData.error || positionsData.error) {
+      throw new Error("Country API returned error");
+    }
+
+    const positionsByIso2 = new Map(
+      positionsData.data.map((entry) => [entry.iso2, entry]),
+    );
+
+    const loadedCountries = capitalsData.data
+      .map((entry) => toGameCountryFromApi(entry, positionsByIso2.get(entry.iso2)))
       .filter(Boolean)
       .sort((first, second) => first.name.localeCompare(second.name, "sv"));
 
     if (loadedCountries.length > 0) {
       countries = loadedCountries;
-      previousCountry =
-        countries.find((country) => country.name === "Sverige") ??
-        countries.find((country) => country.name === "Sweden") ??
-        countries[0];
-      plane = {
-        x: previousCountry.x,
-        y: previousCountry.y,
-        lat: previousCountry.lat,
-        lng: previousCountry.lng,
-        angle: 0,
-      };
+      setStartingCountry();
       flightStatus.textContent = `${countries.length} länder laddade. Tryck på start för att lyfta.`;
       return;
     }
@@ -385,57 +386,215 @@ async function loadCountries() {
     lng: previousCountry.lng,
     angle: 0,
   };
+  resetRecentlyVisitedCountries();
+  rememberVisitedCountry(previousCountry);
   flightStatus.textContent =
     "Kunde inte ladda alla länder just nu. Använder den inbyggda landlistan.";
 }
 
-function toGameCountry(country) {
-  const capital = country.capital?.[0] ?? country.name?.common;
-  const coordinates = country.capitalInfo?.latlng ?? country.latlng;
-  const flagUrl = country.flags?.png ?? country.flags?.svg;
+function setStartingCountry() {
+  previousCountry =
+    countries.find((country) => country.code === "SE") ??
+    countries.find((country) => country.name === "Sverige") ??
+    countries[0];
+  plane = {
+    x: previousCountry.x,
+    y: previousCountry.y,
+    lat: previousCountry.lat,
+    lng: previousCountry.lng,
+    angle: 0,
+  };
+  resetRecentlyVisitedCountries();
+  rememberVisitedCountry(previousCountry);
+}
 
-  if (!capital || !coordinates || coordinates.length < 2 || !flagUrl) {
+function toGameCountryFromApi(capitalEntry, positionEntry) {
+  if (!capitalEntry?.capital || !positionEntry) {
     return null;
   }
 
-  const [lat, lng] = coordinates;
-  const name = country.translations?.swe?.common ?? country.name?.common;
+  const lat = Number(positionEntry.lat);
+  const lng = Number(positionEntry.long);
+
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+    return null;
+  }
+
+  const code = capitalEntry.iso2;
+  const name = swedishCountryNames.of(code) ?? capitalEntry.name;
 
   return {
     name,
-    capital,
+    capital: capitalEntry.capital,
     lat,
     lng,
     x: (lng + 180) / 360,
     y: (90 - lat) / 180,
     hint: `Rita flaggan för ${name}.`,
-    flagUrl,
-    code: country.cca2,
+    flagUrl: `https://flagcdn.com/w320/${code.toLowerCase()}.png`,
+    code,
   };
 }
 
-function createPalette() {
-  colors.forEach((color) => {
-    const button = document.createElement("button");
-    button.className = "color-button";
-    button.type = "button";
-    button.style.background = color;
-    button.setAttribute("aria-label", `Välj färgen ${color}`);
+function createColorPicker() {
+  drawColorWheel();
+  syncColorPickerUi();
 
-    if (color === activeColor) {
-      button.classList.add("is-active");
+  colorWheel.addEventListener("pointerdown", (event) => {
+    colorWheel.setPointerCapture(event.pointerId);
+    pickColorFromWheelPoint(event.clientX, event.clientY);
+  });
+
+  colorWheel.addEventListener("pointermove", (event) => {
+    if (!colorWheel.hasPointerCapture(event.pointerId)) {
+      return;
     }
 
-    button.addEventListener("click", () => {
-      activeColor = color;
-      document
-        .querySelectorAll(".color-button")
-        .forEach((paletteButton) => paletteButton.classList.remove("is-active"));
-      button.classList.add("is-active");
-    });
-
-    palette.append(button);
+    pickColorFromWheelPoint(event.clientX, event.clientY);
   });
+
+  colorWheel.addEventListener("pointerup", (event) => {
+    if (colorWheel.hasPointerCapture(event.pointerId)) {
+      colorWheel.releasePointerCapture(event.pointerId);
+    }
+  });
+
+  colorWheel.addEventListener("pointercancel", (event) => {
+    if (colorWheel.hasPointerCapture(event.pointerId)) {
+      colorWheel.releasePointerCapture(event.pointerId);
+    }
+  });
+
+  colorLightnessInput.addEventListener("input", () => {
+    pickerLightness = Number(colorLightnessInput.value);
+    drawColorWheel();
+    syncColorPickerUi();
+  });
+}
+
+function drawColorWheel() {
+  const size = colorWheel.width;
+  const center = size / 2;
+  const radius = size / 2 - 4;
+  const imageData = colorWheelContext.createImageData(size, size);
+  const pixels = imageData.data;
+
+  for (let y = 0; y < size; y += 1) {
+    for (let x = 0; x < size; x += 1) {
+      const dx = x - center + 0.5;
+      const dy = y - center + 0.5;
+      const distance = Math.sqrt(dx * dx + dy * dy);
+      const index = (y * size + x) * 4;
+
+      if (distance > radius) {
+        pixels[index + 3] = 0;
+        continue;
+      }
+
+      const hue = ((Math.atan2(dy, dx) * 180) / Math.PI + 360) % 360;
+      const saturation = (distance / radius) * 100;
+      const [red, green, blue] = hslToRgb(hue, saturation, pickerLightness);
+
+      pixels[index] = red;
+      pixels[index + 1] = green;
+      pixels[index + 2] = blue;
+      pixels[index + 3] = 255;
+    }
+  }
+
+  colorWheelContext.putImageData(imageData, 0, 0);
+  colorWheelContext.beginPath();
+  colorWheelContext.arc(center, center, radius, 0, Math.PI * 2);
+  colorWheelContext.strokeStyle = "rgba(16, 32, 51, 0.12)";
+  colorWheelContext.lineWidth = 1;
+  colorWheelContext.stroke();
+}
+
+function pickColorFromWheelPoint(clientX, clientY) {
+  const rect = colorWheel.getBoundingClientRect();
+  const scaleX = colorWheel.width / rect.width;
+  const scaleY = colorWheel.height / rect.height;
+  const x = (clientX - rect.left) * scaleX;
+  const y = (clientY - rect.top) * scaleY;
+  const center = colorWheel.width / 2;
+  const maxRadius = colorWheel.width / 2 - 4;
+  const dx = x - center;
+  const dy = y - center;
+  const distance = Math.min(Math.sqrt(dx * dx + dy * dy), maxRadius);
+  const angle = (Math.atan2(dy, dx) * 180) / Math.PI;
+
+  pickerHue = (angle + 360) % 360;
+  pickerSaturation = (distance / maxRadius) * 100;
+  syncColorPickerUi();
+}
+
+function syncColorPickerUi() {
+  activeColor = hslToHex(pickerHue, pickerSaturation, pickerLightness);
+  colorSwatch.style.background = activeColor;
+  colorValue.textContent = activeColor;
+  colorWheelHandle.style.background = activeColor;
+  colorLightnessInput.value = String(Math.round(pickerLightness));
+  updateWheelHandlePosition();
+}
+
+function updateWheelHandlePosition() {
+  const maxRadius = colorWheel.width / 2 - 4;
+  const distance = (pickerSaturation / 100) * maxRadius;
+  const angleRadians = (pickerHue * Math.PI) / 180;
+  const center = colorWheel.width / 2;
+  const x = center + Math.cos(angleRadians) * distance;
+  const y = center + Math.sin(angleRadians) * distance;
+
+  colorWheelHandle.style.left = `${(x / colorWheel.width) * 100}%`;
+  colorWheelHandle.style.top = `${(y / colorWheel.height) * 100}%`;
+}
+
+function hslToHex(hue, saturation, lightness) {
+  const [red, green, blue] = hslToRgb(hue, saturation, lightness);
+  return rgbToHex(red, green, blue);
+}
+
+function hslToRgb(hue, saturation, lightness) {
+  const normalizedSaturation = saturation / 100;
+  const normalizedLightness = lightness / 100;
+  const chroma = (1 - Math.abs(2 * normalizedLightness - 1)) * normalizedSaturation;
+  const intermediate = chroma * (1 - Math.abs(((hue / 60) % 2) - 1));
+  const match = normalizedLightness - chroma / 2;
+  let red = 0;
+  let green = 0;
+  let blue = 0;
+
+  if (hue < 60) {
+    red = chroma;
+    green = intermediate;
+  } else if (hue < 120) {
+    red = intermediate;
+    green = chroma;
+  } else if (hue < 180) {
+    green = chroma;
+    blue = intermediate;
+  } else if (hue < 240) {
+    green = intermediate;
+    blue = chroma;
+  } else if (hue < 300) {
+    red = intermediate;
+    blue = chroma;
+  } else {
+    red = chroma;
+    blue = intermediate;
+  }
+
+  return [
+    Math.round((red + match) * 255),
+    Math.round((green + match) * 255),
+    Math.round((blue + match) * 255),
+  ];
+}
+
+function rgbToHex(red, green, blue) {
+  return `#${[red, green, blue]
+    .map((value) => value.toString(16).padStart(2, "0"))
+    .join("")}`;
 }
 
 function selectTool(tool) {
@@ -475,8 +634,46 @@ function startRound() {
 }
 
 function pickNextCountry() {
-  const availableCountries = countries.filter((country) => country !== previousCountry);
+  let availableCountries = countries.filter(
+    (country) => !recentlyVisitedSet.has(getCountryKey(country)),
+  );
+
+  if (availableCountries.length === 0) {
+    availableCountries = countries.filter((country) => country !== previousCountry);
+  }
+
   return availableCountries[Math.floor(Math.random() * availableCountries.length)];
+}
+
+function rememberVisitedCountry(country) {
+  const key = getCountryKey(country);
+
+  if (!key) {
+    return;
+  }
+
+  if (recentlyVisitedSet.has(key)) {
+    const existingIndex = recentlyVisitedKeys.indexOf(key);
+
+    if (existingIndex !== -1) {
+      recentlyVisitedKeys.splice(existingIndex, 1);
+    }
+
+    recentlyVisitedSet.delete(key);
+  }
+
+  recentlyVisitedKeys.push(key);
+  recentlyVisitedSet.add(key);
+
+  while (recentlyVisitedKeys.length > RECENT_COUNTRY_COOLDOWN) {
+    const oldestKey = recentlyVisitedKeys.shift();
+    recentlyVisitedSet.delete(oldestKey);
+  }
+}
+
+function resetRecentlyVisitedCountries() {
+  recentlyVisitedKeys.length = 0;
+  recentlyVisitedSet.clear();
 }
 
 function resetGameSession() {
@@ -487,6 +684,8 @@ function resetGameSession() {
   flightRoute = null;
   scoreForm.hidden = true;
   playerNameInput.value = "";
+  resetRecentlyVisitedCountries();
+  rememberVisitedCountry(previousCountry);
   setIconButtonLabel(startRoundButton, "Starta spelet");
   resultPanel.textContent = "Nytt spel startat. Tryck på start för att lyfta.";
   clearFlagCanvas();
@@ -628,6 +827,7 @@ function animateFlight(fromCountry, toCountry) {
     plane.lng = end.lng;
     flightRoute.progress = 1;
     previousCountry = toCountry;
+    rememberVisitedCountry(toCountry);
     flightStatus.textContent = `Landat i ${toCountry.capital}, ${toCountry.name}!`;
     challengeTitle.textContent = `Rita flaggan för ${toCountry.name}`;
     challengeHint.textContent = toCountry.hint;

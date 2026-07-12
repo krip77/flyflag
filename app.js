@@ -339,37 +339,41 @@ async function setupGame() {
   window.addEventListener("mouseup", stopMouseDrawing);
 }
 
+const COUNTRIES_NOW_BASE_URL = "https://countriesnow.space/api/v0.1/countries";
+const swedishCountryNames = new Intl.DisplayNames(["sv"], { type: "region" });
+
 async function loadCountries() {
   flightStatus.textContent = "Laddar alla länder...";
 
   try {
-    const response = await fetch(
-      "https://restcountries.com/v3.1/all?fields=name,translations,capital,capitalInfo,latlng,flags,cca2",
-    );
+    const [capitalsResponse, positionsResponse] = await Promise.all([
+      fetch(`${COUNTRIES_NOW_BASE_URL}/capital`),
+      fetch(`${COUNTRIES_NOW_BASE_URL}/positions`),
+    ]);
 
-    if (!response.ok) {
+    if (!capitalsResponse.ok || !positionsResponse.ok) {
       throw new Error("Country API failed");
     }
 
-    const countryData = await response.json();
-    const loadedCountries = countryData
-      .map(toGameCountry)
+    const capitalsData = await capitalsResponse.json();
+    const positionsData = await positionsResponse.json();
+
+    if (capitalsData.error || positionsData.error) {
+      throw new Error("Country API returned error");
+    }
+
+    const positionsByIso2 = new Map(
+      positionsData.data.map((entry) => [entry.iso2, entry]),
+    );
+
+    const loadedCountries = capitalsData.data
+      .map((entry) => toGameCountryFromApi(entry, positionsByIso2.get(entry.iso2)))
       .filter(Boolean)
       .sort((first, second) => first.name.localeCompare(second.name, "sv"));
 
     if (loadedCountries.length > 0) {
       countries = loadedCountries;
-      previousCountry =
-        countries.find((country) => country.name === "Sverige") ??
-        countries.find((country) => country.name === "Sweden") ??
-        countries[0];
-      plane = {
-        x: previousCountry.x,
-        y: previousCountry.y,
-        lat: previousCountry.lat,
-        lng: previousCountry.lng,
-        angle: 0,
-      };
+      setStartingCountry();
       flightStatus.textContent = `${countries.length} länder laddade. Tryck på start för att lyfta.`;
       return;
     }
@@ -389,28 +393,45 @@ async function loadCountries() {
     "Kunde inte ladda alla länder just nu. Använder den inbyggda landlistan.";
 }
 
-function toGameCountry(country) {
-  const capital = country.capital?.[0] ?? country.name?.common;
-  const coordinates = country.capitalInfo?.latlng ?? country.latlng;
-  const flagUrl = country.flags?.png ?? country.flags?.svg;
+function setStartingCountry() {
+  previousCountry =
+    countries.find((country) => country.code === "SE") ??
+    countries.find((country) => country.name === "Sverige") ??
+    countries[0];
+  plane = {
+    x: previousCountry.x,
+    y: previousCountry.y,
+    lat: previousCountry.lat,
+    lng: previousCountry.lng,
+    angle: 0,
+  };
+}
 
-  if (!capital || !coordinates || coordinates.length < 2 || !flagUrl) {
+function toGameCountryFromApi(capitalEntry, positionEntry) {
+  if (!capitalEntry?.capital || !positionEntry) {
     return null;
   }
 
-  const [lat, lng] = coordinates;
-  const name = country.translations?.swe?.common ?? country.name?.common;
+  const lat = Number(positionEntry.lat);
+  const lng = Number(positionEntry.long);
+
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+    return null;
+  }
+
+  const code = capitalEntry.iso2;
+  const name = swedishCountryNames.of(code) ?? capitalEntry.name;
 
   return {
     name,
-    capital,
+    capital: capitalEntry.capital,
     lat,
     lng,
     x: (lng + 180) / 360,
     y: (90 - lat) / 180,
     hint: `Rita flaggan för ${name}.`,
-    flagUrl,
-    code: country.cca2,
+    flagUrl: `https://flagcdn.com/w320/${code.toLowerCase()}.png`,
+    code,
   };
 }
 
